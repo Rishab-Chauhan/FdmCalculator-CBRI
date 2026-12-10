@@ -95,11 +95,11 @@ export default function Results({ result, a, b, n, material }) {
 
       {tab === 'values' && (
         <div role="tabpanel" id="panel-values" aria-labelledby="tab-values">
-          <p className="note">
+          {/* <p className="note">
             The deflection factor is <i>w</i> divided by <i>p</i><sub>0</sub><i>a</i><sup>4</sup>/<i>D</i>, in the form the
             book prints (for example 0.00247).
             {!real && ' Enter the load and material values on the left to also get deflections in millimetres.'}
-          </p>
+          </p> */}
           <div className="toolbar">
             <CopyButton label="Copy table" getText={valuesTsv} />
           </div>
