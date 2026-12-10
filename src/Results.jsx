@@ -3,6 +3,10 @@ import { useState } from 'react';
 const trim = (v) => String(parseFloat(v.toFixed(4)));
 const sig = (v) => (v === 0 ? '0' : String(Number(v.toPrecision(5))));
 
+// Exact w_max / (p0·a^4/D) for a SQUARE plate under uniform load (ν = 0.3).
+// "mixed" = two opposite sides clamped, the other two simply supported.
+const EXACT_WMAX = { clamped: 0.00126, simple: 0.00406, mixed: 0.00192 };
+
 function Equation({ row }) {
   const terms = [];
   row.forEach((c, k) => {
@@ -56,6 +60,12 @@ export default function Results({ result, a, b, n, material }) {
   const real = material ? wFactor.map((f) => (f * material.p0 * a ** 4 * 1000) / material.D) : null;
   const peak = wFactor.reduce((best, v, i) => (Math.abs(v) > Math.abs(wFactor[best]) ? i : best), 0);
 
+  // --- error of w1 against the exact value (square plates only) ---
+  const isSquare = Math.abs(result.alpha - 1) < 1e-9;
+  const kind = result.sx > 0 && result.sy > 0 ? 'clamped' : result.sx < 0 && result.sy < 0 ? 'simple' : 'mixed';
+  const exact = isSquare ? EXACT_WMAX[kind] : null;
+  const errPct = exact ? ((wFactor[0] - exact) / exact) * 100 : null;
+
   const valuesTsv = () =>
   ['Node\tValue (Δ)']
     .concat(w.map((v, i) => `w${i + 1}\t${sig(v)}`))
@@ -85,11 +95,14 @@ export default function Results({ result, a, b, n, material }) {
           <div className="toolbar">
             <CopyButton label="Copy equations" getText={() => equations.join('\n')} />
           </div>
-          <ol className="equations">
-            {A.map((row, r) => (
-              <li key={r}><Equation row={row} /></li>
-            ))}
-          </ol>
+          <div tabIndex={0} role="region" aria-label="Equations, scrollable"
+            style={{ maxHeight: 400, overflowY: 'auto', paddingRight: 8 }}>
+            <ol className="equations">
+              {A.map((row, r) => (
+                <li key={r}><Equation row={row} /></li>
+              ))}
+            </ol>
+          </div>
         </div>
       )}
 
@@ -103,12 +116,13 @@ export default function Results({ result, a, b, n, material }) {
           <div className="toolbar">
             <CopyButton label="Copy table" getText={valuesTsv} />
           </div>
-          <div className="scroll">
+          <div className="scroll" tabIndex={0} role="region" aria-label="Values of w, scrollable"
+            style={{ maxHeight: 400, overflowY: 'auto' }}>
   <table className="data">
     <thead>
       <tr>
-        <th scope="col">Node</th>
-        <th scope="col">Value (Δ)</th>
+        <th scope="col" style={{ position: 'sticky', top: 0 }}>Node</th>
+        <th scope="col" style={{ position: 'sticky', top: 0 }}>Value (Δ)</th>
 
         {/* 
         <th scope="col">w / (p₀a⁴/D)</th>
@@ -135,6 +149,32 @@ export default function Results({ result, a, b, n, material }) {
     </tbody>
   </table>
 </div>
+
+          {/* Error of w1 (largest deflection) against the exact value */}
+          <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+            {exact !== null ? (
+              <>
+                <p className="note" style={{ marginBottom: 4 }}>
+                  <b>Error of <i>w</i><sub>1</sub></b> (largest deflection), where Δ = <i>p</i><sub>0</sub><i>a</i><sup>4</sup>/{n ** 4}<i>D</i> and
+                  α = <i>p</i><sub>0</sub><i>a</i><sup>4</sup>/<i>D</i>
+                </p>
+                <p className="note" style={{ margin: '0 0 2px' }}>
+                  <i>w</i><sub>1</sub> = {sig(w[0])} Δ = {sig(wFactor[0])} α
+                </p>
+                <p className="note" style={{ margin: '0 0 2px' }}>
+                  Exact value = {exact} α
+                </p>
+                <p className="note" style={{ margin: 0 }}>
+                  Error = ({sig(wFactor[0])} − {exact}) / {exact} × 100 ={' '}
+                  <b>{errPct >= 0 ? '+' : '−'}{Math.abs(errPct).toFixed(2)} %</b>
+                </p>
+              </>
+            ) : (
+              <p className="note" style={{ margin: 0 }}>
+                The error is shown for square plates only, because the exact reference values are stored for square plates.
+              </p>
+            )}
+          </div>
           {/* <p className="note small">The highlighted row is the largest deflection.</p> */}
         </div>
       )}

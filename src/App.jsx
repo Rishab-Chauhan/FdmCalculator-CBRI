@@ -16,8 +16,8 @@ const CASES = [
 const num = (s) => (s.trim() === '' ? NaN : Number(s));
 
 export default function App() {
-  const [a, setA] = useState('10');
-  const [b, setB] = useState('10');
+  const [a, setA] = useState('3');
+  const [b, setB] = useState('3');
   const [n, setN] = useState('4');
   const [bc, setBc] = useState(1);
   const [pair, setPair] = useState('leftRight');
