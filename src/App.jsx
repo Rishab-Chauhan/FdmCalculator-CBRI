@@ -11,22 +11,16 @@ const CASES = [
   { id: 1, label: 'All four sides clamped' },
   { id: 2, label: 'All four sides simply supported' },
   { id: 3, label: 'Two sides clamped, two simply supported' },
-  { id: 4, label: 'Three sides clamped, one side simply supported' },
-  { id: 5, label: 'Three sides simply supported, one side clamped' },
+  { id: 4, label: 'Three sides clamped, one simply supported' },
+  { id: 5, label: 'Three sides simply supported, one clamped' },
 ];
 
-const ODD_SIDES_SIMPLE = [
-  { id: 'left', label: 'Left side simply supported' },
-  { id: 'right', label: 'Right side simply supported' },
-  { id: 'top', label: 'Top side simply supported' },
-  { id: 'bottom', label: 'Bottom side simply supported' },
-];
-
-const ODD_SIDES_CLAMPED = [
-  { id: 'left', label: 'Left side clamped' },
-  { id: 'right', label: 'Right side clamped' },
-  { id: 'top', label: 'Top side clamped' },
-  { id: 'bottom', label: 'Bottom side clamped' },
+// the side that is different from the other three
+const ODD_SIDES = [
+  { id: 'left', name: 'Left' },
+  { id: 'right', name: 'Right' },
+  { id: 'top', name: 'Top' },
+  { id: 'bottom', name: 'Bottom' },
 ];
 
 const num = (s) => (s.trim() === '' ? NaN : Number(s));
@@ -56,7 +50,12 @@ export default function App() {
     try {
       return {
         errors, A, B, N,
-        result: solveFDM({ n: N, a: A, b: B, boundaryCase: bc, clampedPair: pair, oddSide, oddType: bc === 5 ? 'clamped' : 'simple' }),
+        result: solveFDM({
+          n: N, a: A, b: B,
+          boundaryCase: bc === 5 ? 4 : bc,                 // 4 = three alike + one different
+          clampedPair: pair, oddSide,
+          oddType: bc === 5 ? 'clamped' : 'simple',        // type of the side that is different
+        }),
       };
     } catch (e) {
       return { errors: [e.message] };
@@ -136,10 +135,10 @@ export default function App() {
             )}
             {(bc === 4 || bc === 5) && (
               <div className="sub">
-                {(bc === 4 ? ODD_SIDES_SIMPLE : ODD_SIDES_CLAMPED).map((s) => (
+                {ODD_SIDES.map((s) => (
                   <label key={s.id} className="choice">
                     <input type="radio" name="oddSide" checked={oddSide === s.id} onChange={() => setOddSide(s.id)} />
-                    <span>{s.label}</span>
+                    <span>{s.name} side {bc === 4 ? 'simply supported' : 'clamped'}</span>
                   </label>
                 ))}
               </div>

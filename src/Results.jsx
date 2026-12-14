@@ -98,7 +98,7 @@ export default function Results({ result, a, b, n, material }) {
         <div role="tabpanel" id="panel-equations" aria-labelledby="tab-equations">
           <p className="note">
             The stencil is applied at each of the {N} unknown nodes. Nodes that mirror each other share one value,
-            so only a quarter of the plate is solved. Here Δ = <i>p</i><sub>0</sub><i>a</i><sup>4</sup>/256<i>D</i> for every grid.
+            so only a {result.symX && result.symY ? 'quarter' : 'half'} of the plate is solved. Here Δ = <i>p</i><sub>0</sub><i>a</i><sup>4</sup>/256<i>D</i> for every grid.
             {/* <i>P</i> = <i>p</i><sub>0</sub>Δ<i>x</i><sup>4</sup>/<i>D</i>,
             with Δ<i>x</i> = <i>a</i>/{n}. */}
           </p>
@@ -172,10 +172,10 @@ export default function Results({ result, a, b, n, material }) {
                   <i>w</i><sub>{peak + 1}</sub> = {fix5(w256[peak])} Δ = ({fix5(w256[peak])} / 256) α = {fix5(wFactor[peak])} α
                 </p>
                 <p className="note" style={{ margin: '0 0 2px' }}>
-                  Exact value = {exact} α
+                  Exact value = {fix5(exact)} α
                 </p>
                 <p className="note" style={{ margin: 0 }}>
-                  Error = ({fix5(wFactor[peak])} − {exact}) / {exact} × 100 ={' '}
+                  Error = ({fix5(wFactor[peak])} − {fix5(exact)}) / {fix5(exact)} × 100 ={' '}
                   <b>{errPct >= 0 ? '+' : '−'}{Math.abs(errPct).toFixed(2)} %</b>
                 </p>
               </>
