@@ -2,12 +2,17 @@ import { useState } from 'react';
 
 const trim = (v) => String(parseFloat(v.toFixed(4)));
 const sig = (v) => (v === 0 ? '0' : String(Number(v.toPrecision(5))));
+const fix5 = (v) => v.toFixed(5);   // exactly 5 digits after the decimal point
+const trimRhs = (v) => String(Number(v.toPrecision(6)));
 
 // Exact w_max / (p0·a^4/D) for a SQUARE plate under uniform load (ν = 0.3).
 // "mixed" = two opposite sides clamped, the other two simply supported.
-const EXACT_WMAX = { clamped: 0.00126, simple: 0.00406, mixed: 0.00192 };
+// The first three values are the standard book values. "threeClamped" (three clamped + one simply
+// supported side) and "threeSimple" (three simply supported + one clamped side) are not in the book:
+// they come from a converged finite-difference solution (mesh 32/64/128, Richardson extrapolation).
+const EXACT_WMAX = { clamped: 0.00126, simple: 0.00406, mixed: 0.00192, threeClamped: 0.00160, threeSimple: 0.00286 };
 
-function Equation({ row }) {
+function Equation({ row, rhs }) {
   const terms = [];
   row.forEach((c, k) => {
     if (Math.abs(c) > 1e-12) terms.push({ c, k });
@@ -26,7 +31,7 @@ function Equation({ row }) {
           </span>
         );
       })}
-      <span className="op">=</span><i>Δ</i>
+      <span className="op">=</span>{Math.abs(rhs - 1) < 1e-12 ? '' : trimRhs(rhs)}<i>Δ</i>
     </span>
   );
 }
@@ -56,19 +61,24 @@ export default function Results({ result, a, b, n, material }) {
   const [tab, setTab] = useState('equations');
   const { A, w, wFactor, grid, equations } = result;
   const N = w.length;
+  // Δ is ALWAYS p0·a^4/(256·D). The solver works in units of p0·λ^4/D = p0·a^4/(n^4·D),
+  // so every value is rescaled by 256/n^4 (this is 1 for the 4x4 grid).
+  const k256 = 256 / n ** 4;
+  const w256 = w.map((v) => v * k256);
 
   const real = material ? wFactor.map((f) => (f * material.p0 * a ** 4 * 1000) / material.D) : null;
   const peak = wFactor.reduce((best, v, i) => (Math.abs(v) > Math.abs(wFactor[best]) ? i : best), 0);
 
   // --- error of w1 against the exact value (square plates only) ---
   const isSquare = Math.abs(result.alpha - 1) < 1e-9;
-  const kind = result.sx > 0 && result.sy > 0 ? 'clamped' : result.sx < 0 && result.sy < 0 ? 'simple' : 'mixed';
+  const kind = result.kind;   // 'clamped' | 'simple' | 'mixed' | 'threeClamped' | 'threeSimple'
   const exact = isSquare ? EXACT_WMAX[kind] : null;
-  const errPct = exact ? ((wFactor[0] - exact) / exact) * 100 : null;
+  const w1Shown = Number(fix5(wFactor[peak]));   // the largest deflection (w1 when the plate is symmetric both ways)
+  const errPct = exact ? ((w1Shown - exact) / exact) * 100 : null;
 
   const valuesTsv = () =>
   ['Node\tValue (Δ)']
-    .concat(w.map((v, i) => `w${i + 1}\t${sig(v)}`))
+    .concat(w.map((v, i) => `w${i + 1}\t${fix5(w256[i])}`))
     .join('\n');
   const gridTsv = () => grid.map((row) => row.join('\t')).join('\n');
 
@@ -88,18 +98,18 @@ export default function Results({ result, a, b, n, material }) {
         <div role="tabpanel" id="panel-equations" aria-labelledby="tab-equations">
           <p className="note">
             The stencil is applied at each of the {N} unknown nodes. Nodes that mirror each other share one value,
-            so only a quarter of the plate is solved
+            so only a quarter of the plate is solved. Here Δ = <i>p</i><sub>0</sub><i>a</i><sup>4</sup>/256<i>D</i> for every grid.
             {/* <i>P</i> = <i>p</i><sub>0</sub>Δ<i>x</i><sup>4</sup>/<i>D</i>,
             with Δ<i>x</i> = <i>a</i>/{n}. */}
           </p>
           <div className="toolbar">
-            <CopyButton label="Copy equations" getText={() => equations.join('\n')} />
+            <CopyButton label="Copy equations" getText={() => equations.map((e) => e.replace(/= P$/, Math.abs(k256 - 1) < 1e-12 ? '= Δ' : `= ${trimRhs(k256)}Δ`)).join('\n')} />
           </div>
           <div tabIndex={0} role="region" aria-label="Equations, scrollable"
             style={{ maxHeight: 400, overflowY: 'auto', paddingRight: 8 }}>
             <ol className="equations">
               {A.map((row, r) => (
-                <li key={r}><Equation row={row} /></li>
+                <li key={r}><Equation row={row} rhs={k256} /></li>
               ))}
             </ol>
           </div>
@@ -138,7 +148,7 @@ export default function Results({ result, a, b, n, material }) {
             <i>w</i><sub>{i + 1}</sub>
           </th>
 
-          <td>{sig(v)}</td>
+          <td>{fix5(w256[i])}</td>
 
           {/*
           <td>{sig(wFactor[i])}</td>
@@ -155,17 +165,17 @@ export default function Results({ result, a, b, n, material }) {
             {exact !== null ? (
               <>
                 <p className="note" style={{ marginBottom: 4 }}>
-                  <b>Error of <i>w</i><sub>1</sub></b> (largest deflection), where Δ = <i>p</i><sub>0</sub><i>a</i><sup>4</sup>/{n ** 4}<i>D</i> and
+                  <b>Error of <i>w</i><sub>{peak + 1}</sub></b> (largest deflection), where Δ = <i>p</i><sub>0</sub><i>a</i><sup>4</sup>/256<i>D</i> and
                   α = <i>p</i><sub>0</sub><i>a</i><sup>4</sup>/<i>D</i>
                 </p>
                 <p className="note" style={{ margin: '0 0 2px' }}>
-                  <i>w</i><sub>1</sub> = {sig(w[0])} Δ = {sig(wFactor[0])} α
+                  <i>w</i><sub>{peak + 1}</sub> = {fix5(w256[peak])} Δ = ({fix5(w256[peak])} / 256) α = {fix5(wFactor[peak])} α
                 </p>
                 <p className="note" style={{ margin: '0 0 2px' }}>
                   Exact value = {exact} α
                 </p>
                 <p className="note" style={{ margin: 0 }}>
-                  Error = ({sig(wFactor[0])} − {exact}) / {exact} × 100 ={' '}
+                  Error = ({fix5(wFactor[peak])} − {exact}) / {exact} × 100 ={' '}
                   <b>{errPct >= 0 ? '+' : '−'}{Math.abs(errPct).toFixed(2)} %</b>
                 </p>
               </>

@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { quarterNumbering } from './solver/fdmSolver.js';
 
 const W = 640;
@@ -41,12 +40,11 @@ function EdgeMarks({ side, clamped, ox, oy, pw, ph }) {
   return <g>{items}</g>;
 }
 
-export default function PlateDiagram({ n, a, b, sx, sy, wFactor, mode }) {
-  const unknowns = useMemo(() => quarterNumbering(n), [n]);
-  const idOf = useMemo(
-    () => new Map(unknowns.map((u) => [`${u.i},${u.j}`, u.id])),
-    [unknowns]
-  );
+export default function PlateDiagram({ n, a, b, sx, sy, edges, symX = true, symY = true, wFactor, mode }) {
+  // Type of each side: +1 clamped, -1 simply supported (older callers only pass sx and sy)
+  const e = edges ?? { left: sx, right: sx, top: sy, bottom: sy };
+  const unknowns = quarterNumbering(n, e);
+  const idOf = new Map(unknowns.map((u) => [`${u.i},${u.j}`, u.id]));
 
   const k = Math.min(MAX_W / a, MAX_H / b);
   const pw = a * k;
@@ -57,14 +55,14 @@ export default function PlateDiagram({ n, a, b, sx, sy, wFactor, mode }) {
   const y = (j) => oy + (j * ph) / n;
   const cell = Math.min(pw / n, ph / n);
 
-  const leftRightClamped = sx > 0;
-  const topBottomClamped = sy > 0;
-
   const nodes = [];
   for (let j = 1; j < n; j++) {
     for (let i = 1; i < n; i++) {
-      const id = idOf.get(`${Math.min(i, n - i)},${Math.min(j, n - j)}`);
-      nodes.push({ i, j, id, inQuarter: i <= n / 2 && j >= n / 2 });
+      const fi = symX ? Math.min(i, n - i) : i;
+      const fj = symY ? Math.min(j, n - j) : j;
+      const id = idOf.get(`${fi},${fj}`);
+      // shaded part = the nodes that are solved (left half if symmetric left-right, bottom half if symmetric top-bottom)
+      nodes.push({ i, j, id, inQuarter: (!symX || i <= n / 2) && (!symY || j >= n / 2) });
     }
   }
 
@@ -74,9 +72,9 @@ export default function PlateDiagram({ n, a, b, sx, sy, wFactor, mode }) {
 
   return (
     <svg className="plate-svg" viewBox={`0 0 ${W} ${H}`} role="img"
-      aria-label={`Plate drawn with ${n} by ${n} divisions. The shaded quarter holds the unknown nodes.`}>
+      aria-label={`Plate drawn with ${n} by ${n} divisions. The shaded part holds the unknown nodes.`}>
       <rect className="plate-fill" x={ox} y={oy} width={pw} height={ph} />
-      <rect className="quarter" x={ox} y={oy + ph / 2} width={pw / 2} height={ph / 2} />
+      <rect className="quarter" x={ox} y={symY ? oy + ph / 2 : oy} width={symX ? pw / 2 : pw} height={symY ? ph / 2 : ph} />
 
       {Array.from({ length: n + 1 }, (_, t) => (
         <g key={t}>
@@ -86,10 +84,10 @@ export default function PlateDiagram({ n, a, b, sx, sy, wFactor, mode }) {
       ))}
       <rect className="plate-edge" x={ox} y={oy} width={pw} height={ph} />
 
-      <EdgeMarks side="left" clamped={leftRightClamped} {...{ ox, oy, pw, ph }} />
-      <EdgeMarks side="right" clamped={leftRightClamped} {...{ ox, oy, pw, ph }} />
-      <EdgeMarks side="top" clamped={topBottomClamped} {...{ ox, oy, pw, ph }} />
-      <EdgeMarks side="bottom" clamped={topBottomClamped} {...{ ox, oy, pw, ph }} />
+      <EdgeMarks side="left" clamped={e.left > 0} {...{ ox, oy, pw, ph }} />
+      <EdgeMarks side="right" clamped={e.right > 0} {...{ ox, oy, pw, ph }} />
+      <EdgeMarks side="top" clamped={e.top > 0} {...{ ox, oy, pw, ph }} />
+      <EdgeMarks side="bottom" clamped={e.bottom > 0} {...{ ox, oy, pw, ph }} />
 
       {nodes.map(({ i, j, id, inQuarter }) => {
         const cx = x(i);

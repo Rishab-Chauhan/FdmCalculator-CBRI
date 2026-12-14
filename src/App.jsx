@@ -11,6 +11,14 @@ const CASES = [
   { id: 1, label: 'All four sides clamped' },
   { id: 2, label: 'All four sides simply supported' },
   { id: 3, label: 'Two sides clamped, two simply supported' },
+  { id: 4, label: 'Three sides clamped, one simply supported' },
+];
+
+const ODD_SIDES = [
+  { id: 'left', label: 'Left side simply supported' },
+  { id: 'right', label: 'Right side simply supported' },
+  { id: 'top', label: 'Top side simply supported' },
+  { id: 'bottom', label: 'Bottom side simply supported' },
 ];
 
 const num = (s) => (s.trim() === '' ? NaN : Number(s));
@@ -21,6 +29,7 @@ export default function App() {
   const [n, setN] = useState('4');
   const [bc, setBc] = useState(1);
   const [pair, setPair] = useState('leftRight');
+  const [oddSide, setOddSide] = useState('right');
   const [p0, setP0] = useState('');
   const [E, setE] = useState('');
   const [h, setH] = useState('');
@@ -37,11 +46,14 @@ export default function App() {
     }
     if (errors.length) return { errors };
     try {
-      return { errors, A, B, N, result: solveFDM({ n: N, a: A, b: B, boundaryCase: bc, clampedPair: pair }) };
+      return {
+        errors, A, B, N,
+        result: solveFDM({ n: N, a: A, b: B, boundaryCase: bc, clampedPair: pair, oddSide, oddType: 'simple' }),
+      };
     } catch (e) {
       return { errors: [e.message] };
     }
-  }, [a, b, n, bc, pair]);
+  }, [a, b, n, bc, pair, oddSide]);
 
   const materialState = useMemo(() => {
     const vals = [p0, E, h, nu];
@@ -114,6 +126,16 @@ export default function App() {
                 </label>
               </div>
             )}
+            {bc === 4 && (
+              <div className="sub">
+                {ODD_SIDES.map((s) => (
+                  <label key={s.id} className="choice">
+                    <input type="radio" name="oddSide" checked={oddSide === s.id} onChange={() => setOddSide(s.id)} />
+                    <span>{s.label}</span>
+                  </label>
+                ))}
+              </div>
+            )}
           </fieldset>
 
           {/* <fieldset>
@@ -160,6 +182,7 @@ export default function App() {
                 </div>
                 <PlateDiagram n={solved.N} a={solved.A} b={solved.B}
                   sx={solved.result.sx} sy={solved.result.sy}
+                  edges={solved.result.edges} symX={solved.result.symX} symY={solved.result.symY}
                   wFactor={solved.result.wFactor} mode={mode} />
                 {/* <p className="legend">
                   Hatched edges are clamped; triangles are simply supported. The shaded quarter holds the unknowns

@@ -1,3 +1,15 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { margin: 0; min-height: 100%; }
 body { background: #EDF0F3; }
+
+.equations li {
+  position: relative;
+  padding-left: 32px;
+}
+
+.sno {
+  position: absolute;
+  left: 0;
+  font-weight: 600;
+  min-width: 25px;
+}
