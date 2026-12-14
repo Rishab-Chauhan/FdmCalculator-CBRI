@@ -39,9 +39,11 @@ export function edgeConfig(boundaryCase, { clampedPair = 'leftRight', oddSide = 
       return clampedPair === 'leftRight'
         ? { left: CLAMPED, right: CLAMPED, top: SIMPLE, bottom: SIMPLE }
         : { left: SIMPLE, right: SIMPLE, top: CLAMPED, bottom: CLAMPED };
-    case 4: {
+    case 4:
+    case 5: {
       if (!SIDES.includes(oddSide)) throw new Error(`Unknown side: ${oddSide}`);
-      const same = oddType === 'simple' ? CLAMPED : SIMPLE;   // type of the three equal sides
+      const effectiveOddType = boundaryCase === 5 ? 'clamped' : oddType;
+      const same = effectiveOddType === 'simple' ? CLAMPED : SIMPLE;   // type of the three equal sides
       const e = { left: same, right: same, top: same, bottom: same };
       e[oddSide] = -same;
       return e;
@@ -95,31 +97,62 @@ const range = (from, to) => {
   return out;
 };
 
-/** Unknowns, numbered row by row (see the numbering rule at the top of this file). */
-function buildUnknowns(n, symX = true, symY = true) {
-  const m = Math.floor(n / 2);
-  const xs = symX ? range(m, 1) : range(1, n - 1);   // centre outward, or left -> right
-  const ys = symY ? range(m, 1) : range(1, n - 1);   // centre outward, or top -> bottom
-  const unknowns = [];
-  const idOf = new Map();
-  let id = 0;
-  for (const jj of ys) {
-    for (const ii of xs) {
-      id += 1;
-      unknowns.push({ id, i: ii, j: jj });
-      idOf.set(`${ii},${jj}`, id);
-    }
-  }
-  return { unknowns, idOf };
+/** Identify the exceptional side when three sides share one type and one differs; otherwise null. */
+export function exceptionalSideOf(edges) {
+  if (!edges) return null;
+  const { left, right, top, bottom } = edges;
+  if (left !== right && top === bottom) return left !== top ? 'left' : 'right';
+  if (top !== bottom && left === right) return top !== left ? 'top' : 'bottom';
+  return null;
 }
 
-/**
- * Unknowns [{id, i, j}] – used by the UI to draw the node numbers.
- * Pass the edge types (result.edges) to get the numbering of cases without full symmetry.
- */
-export function quarterNumbering(n, edges) {
+/** Unknowns, numbered according to symmetry or three-and-one exceptional-side rules. */
+function buildUnknowns(n, edges) {
+  const m = Math.floor(n / 2);
+  const unknowns = [];
+  const idOf = new Map();
+  const add = (i, j) => {
+    const id = unknowns.length + 1;
+    unknowns.push({ id, i, j });
+    idOf.set(`${i},${j}`, id);
+  };
+
+  const oddSide = exceptionalSideOf(edges);
+  if (oddSide) {
+    const horiz = oddSide === 'left' || oddSide === 'right';
+    const exc = oddSide === 'right' || oddSide === 'bottom' ? n - 1 : 1;
+    const perps = exc === n - 1 ? range(n - 2, 1) : range(2, n - 1);
+    const syms = range(m, 1);
+    for (const s of syms) {
+      for (const p of perps) {
+        if (horiz) add(p, s);
+        else add(s, p);
+      }
+    }
+    for (const a of range(1, n - 1)) {
+      if (horiz) add(exc, a);
+      else add(a, exc);
+    }
+    return { unknowns, idOf, oddSide };
+  }
+
   const { symX, symY } = edges ? symmetryOf(edges) : { symX: true, symY: true };
-  return buildUnknowns(n, symX, symY).unknowns;
+  const xs = symX ? range(m, 1) : range(1, n - 1);   // centre outward, or left -> right
+  const ys = symY ? range(m, 1) : range(1, n - 1);   // centre outward, or top -> bottom
+  for (const jj of ys) {
+    for (const ii of xs) add(ii, jj);
+  }
+  return { unknowns, idOf, oddSide: null };
+}
+
+/** Map an interior coordinate (i, j) to its canonical unknown coordinate. */
+function canonicalCoord(i, j, n, edges, oddSide) {
+  if (oddSide === 'right')  return i === n - 1 ? [i, j] : [i, Math.min(j, n - j)];
+  if (oddSide === 'left')   return i === 1     ? [i, j] : [i, Math.min(j, n - j)];
+  if (oddSide === 'bottom') return j === n - 1 ? [i, j] : [Math.min(i, n - i), j];
+  if (oddSide === 'top')    return j === 1     ? [i, j] : [Math.min(i, n - i), j];
+  const { symX, symY } = edges ? symmetryOf(edges) : { symX: true, symY: true };
+  return [symX ? Math.min(i, n - i) : i, symY ? Math.min(j, n - j) : j];
 }
 
 /**
@@ -128,16 +161,36 @@ export function quarterNumbering(n, edges) {
  *  2) on an edge         -> zero
  *  3) symmetric partner  -> mirror into the numbered part (sign +)
  */
-function resolve(i, j, n, edges, symX, symY, idOf) {
+function resolve(i, j, n, edges, oddSide, idOf) {
   let sign = 1;
   if (i < 0)      { i = -i;        sign *= edges.left; }
   else if (i > n) { i = 2 * n - i; sign *= edges.right; }
   if (j < 0)      { j = -j;        sign *= edges.top; }
   else if (j > n) { j = 2 * n - j; sign *= edges.bottom; }
   if (i === 0 || i === n || j === 0 || j === n) return null;
-  const ii = symX ? Math.min(i, n - i) : i;
-  const jj = symY ? Math.min(j, n - j) : j;
+  const [ii, jj] = canonicalCoord(i, j, n, edges, oddSide);
   return { id: idOf.get(`${ii},${jj}`), sign };
+}
+
+/**
+ * Build the node numbering and coordinate resolver for UI and solver.
+ */
+export function buildNodeMap(n, edges) {
+  const { unknowns, idOf, oddSide } = buildUnknowns(n, edges);
+  return {
+    unknowns,
+    idOf,
+    oddSide,
+    resolve: (i, j) => resolve(i, j, n, edges, oddSide, idOf),
+  };
+}
+
+/**
+ * Unknowns [{id, i, j}] – used by the UI to draw the node numbers.
+ * Pass the edge types (result.edges) to get the numbering of cases without full symmetry.
+ */
+export function quarterNumbering(n, edges) {
+  return buildUnknowns(n, edges).unknowns;
 }
 
 /** Gaussian elimination with partial pivoting (A is not symmetric). */
@@ -198,14 +251,14 @@ export function solveFDM({ n, a = 1, b = a, boundaryCase, clampedPair = 'leftRig
   const alpha = a / b;
   const edges = edgeConfig(boundaryCase, { clampedPair, oddSide, oddType });
   const { symX, symY } = symmetryOf(edges);
-  const { unknowns, idOf } = buildUnknowns(n, symX, symY);
+  const { unknowns, idOf, oddSide: excSide } = buildUnknowns(n, edges);
   const stencil = buildStencil(alpha);
   const N = unknowns.length;
 
   const A = Array.from({ length: N }, () => new Array(N).fill(0));
   for (const u of unknowns) {
     for (const { dx, dy, c } of stencil) {
-      const r = resolve(u.i + dx, u.j + dy, n, edges, symX, symY, idOf);
+      const r = resolve(u.i + dx, u.j + dy, n, edges, excSide, idOf);
       if (r) A[u.id - 1][r.id - 1] += c * r.sign;
     }
   }
@@ -219,14 +272,14 @@ export function solveFDM({ n, a = 1, b = a, boundaryCase, clampedPair = 'leftRig
   for (let j = 0; j <= n; j++) {
     const row = [];
     for (let i = 0; i <= n; i++) {
-      const r = resolve(i, j, n, edges, symX, symY, idOf);
+      const r = resolve(i, j, n, edges, excSide, idOf);
       row.push(r ? r.sign * wFactor[r.id - 1] : 0);
     }
     grid.push(row);
   }
 
   return {
-    n, alpha, edges, symX, symY, kind: boundaryKind(edges),
+    n, alpha, edges, symX, symY, oddSide: excSide, kind: boundaryKind(edges),
     sx: edges.left, sy: edges.top,                   // kept for older code
     unknowns, stencil, A, rhs, w, wFactor, grid,
     equations: A.map(formatEquation),

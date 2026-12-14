@@ -82,6 +82,10 @@ body { font-family: var(--ui); color: var(--ink); font-size: 15px; line-height: 
 .plate-svg .node-m { fill: #fff; stroke: var(--blue); stroke-width: 1.5; }
 .plate-svg .node-text-q { fill: #fff; font-family: var(--ui); font-weight: 600; }
 .plate-svg .node-text-m { fill: var(--blue); font-family: var(--ui); font-weight: 600; }
+.plate-svg .ghost-node { fill: #F4F7FA; stroke: #7C8B98; stroke-width: 1.25; stroke-dasharray: 3 2; }
+.plate-svg .ghost-node-neg { fill: #FDF2F1; stroke: #B84A42; stroke-width: 1.25; stroke-dasharray: 3 2; }
+.plate-svg .ghost-text { fill: #465666; font-family: var(--ui); font-weight: 600; }
+.plate-svg .ghost-text-neg { fill: var(--error); font-family: var(--ui); font-weight: 600; }
 .plate-svg .pill-q { fill: var(--blue); }
 .plate-svg .pill-m { fill: #fff; stroke: var(--line); }
 .plate-svg .pill-text-q { fill: #fff; font: 600 11px var(--ui); font-variant-numeric: tabular-nums; }

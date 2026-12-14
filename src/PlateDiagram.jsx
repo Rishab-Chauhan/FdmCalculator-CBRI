@@ -1,9 +1,9 @@
-import { quarterNumbering } from './solver/fdmSolver.js';
+import { buildNodeMap } from './solver/fdmSolver.js';
 
 const W = 640;
-const H = 410;
+const H = 445;
 const MAX_W = 470;
-const MAX_H = 320;
+const MAX_H = 290;
 
 const clean = (v) => String(Number(v.toFixed(4)));
 
@@ -40,17 +40,58 @@ function EdgeMarks({ side, clamped, ox, oy, pw, ph }) {
   return <g>{items}</g>;
 }
 
+function ShadedRegion({ oddSide, symX, symY, ox, oy, pw, ph, n }) {
+  if (!oddSide) {
+    return (
+      <rect className="quarter" x={ox} y={symY ? oy + ph / 2 : oy}
+        width={symX ? pw / 2 : pw} height={symY ? ph / 2 : ph} />
+    );
+  }
+  const dx = pw / n;
+  const dy = ph / n;
+  if (oddSide === 'right') {
+    return (
+      <>
+        <rect className="quarter" x={ox} y={oy} width={pw - dx} height={ph / 2} />
+        <rect className="quarter" x={ox + pw - dx} y={oy} width={dx} height={ph} />
+      </>
+    );
+  }
+  if (oddSide === 'left') {
+    return (
+      <>
+        <rect className="quarter" x={ox + dx} y={oy} width={pw - dx} height={ph / 2} />
+        <rect className="quarter" x={ox} y={oy} width={dx} height={ph} />
+      </>
+    );
+  }
+  if (oddSide === 'bottom') {
+    return (
+      <>
+        <rect className="quarter" x={ox} y={oy} width={pw / 2} height={ph - dy} />
+        <rect className="quarter" x={ox} y={oy + ph - dy} width={pw} height={dy} />
+      </>
+    );
+  }
+  return (
+    <>
+      <rect className="quarter" x={ox} y={oy + dy} width={pw / 2} height={ph - dy} />
+      <rect className="quarter" x={ox} y={oy} width={pw} height={dy} />
+    </>
+  );
+}
+
 export default function PlateDiagram({ n, a, b, sx, sy, edges, symX = true, symY = true, wFactor, mode }) {
   // Type of each side: +1 clamped, -1 simply supported (older callers only pass sx and sy)
   const e = edges ?? { left: sx, right: sx, top: sy, bottom: sy };
-  const unknowns = quarterNumbering(n, e);
-  const idOf = new Map(unknowns.map((u) => [`${u.i},${u.j}`, u.id]));
+  const { unknowns, oddSide, resolve } = buildNodeMap(n, e);
+  const primarySet = new Set(unknowns.map((u) => `${u.i},${u.j}`));
 
   const k = Math.min(MAX_W / a, MAX_H / b);
   const pw = a * k;
   const ph = b * k;
   const ox = (W - pw) / 2;
-  const oy = 36 + (MAX_H - ph) / 2;
+  const oy = 56 + (MAX_H - ph) / 2;
   const x = (i) => ox + (i * pw) / n;
   const y = (j) => oy + (j * ph) / n;
   const cell = Math.min(pw / n, ph / n);
@@ -58,23 +99,42 @@ export default function PlateDiagram({ n, a, b, sx, sy, edges, symX = true, symY
   const nodes = [];
   for (let j = 1; j < n; j++) {
     for (let i = 1; i < n; i++) {
-      const fi = symX ? Math.min(i, n - i) : i;
-      const fj = symY ? Math.min(j, n - j) : j;
-      const id = idOf.get(`${fi},${fj}`);
-      // shaded part = the nodes that are solved (left half if symmetric left-right, bottom half if symmetric top-bottom)
-      nodes.push({ i, j, id, inQuarter: (!symX || i <= n / 2) && (!symY || j >= n / 2) });
+      const rNode = resolve(i, j);
+      const id = rNode ? rNode.id : null;
+      const inQuarter = oddSide
+        ? primarySet.has(`${i},${j}`)
+        : (!symX || i <= n / 2) && (!symY || j >= n / 2);
+      nodes.push({ i, j, id, inQuarter });
     }
   }
 
   const showValues = mode === 'values' && wFactor;
   const r = Math.min(11, cell * 0.4);
   const labelled = showValues ? cell >= 30 : cell >= 22;
+  const ghostOff = Math.max(24, Math.min(cell * 0.65, 34));
+  const gr = Math.min(10, r * 0.92);
+
+  const ghostNodes = [];
+  if (labelled && !showValues) {
+    for (let j = 1; j < n; j++) {
+      const rl = resolve(-1, j);
+      if (rl) ghostNodes.push({ key: `gl-${j}`, cx: ox - ghostOff, cy: y(j), label: rl.sign < 0 ? `-${rl.id}` : `${rl.id}`, neg: rl.sign < 0 });
+      const rr = resolve(n + 1, j);
+      if (rr) ghostNodes.push({ key: `gr-${j}`, cx: ox + pw + ghostOff, cy: y(j), label: rr.sign < 0 ? `-${rr.id}` : `${rr.id}`, neg: rr.sign < 0 });
+    }
+    for (let i = 1; i < n; i++) {
+      const rt = resolve(i, -1);
+      if (rt) ghostNodes.push({ key: `gt-${i}`, cx: x(i), cy: oy - ghostOff, label: rt.sign < 0 ? `-${rt.id}` : `${rt.id}`, neg: rt.sign < 0 });
+      const rb = resolve(i, n + 1);
+      if (rb) ghostNodes.push({ key: `gb-${i}`, cx: x(i), cy: oy + ph + ghostOff, label: rb.sign < 0 ? `-${rb.id}` : `${rb.id}`, neg: rb.sign < 0 });
+    }
+  }
 
   return (
     <svg className="plate-svg" viewBox={`0 0 ${W} ${H}`} role="img"
       aria-label={`Plate drawn with ${n} by ${n} divisions. The shaded part holds the unknown nodes.`}>
       <rect className="plate-fill" x={ox} y={oy} width={pw} height={ph} />
-      <rect className="quarter" x={ox} y={symY ? oy + ph / 2 : oy} width={symX ? pw / 2 : pw} height={symY ? ph / 2 : ph} />
+      <ShadedRegion oddSide={oddSide} symX={symX} symY={symY} ox={ox} oy={oy} pw={pw} ph={ph} n={n} />
 
       {Array.from({ length: n + 1 }, (_, t) => (
         <g key={t}>
@@ -88,6 +148,15 @@ export default function PlateDiagram({ n, a, b, sx, sy, edges, symX = true, symY
       <EdgeMarks side="right" clamped={e.right > 0} {...{ ox, oy, pw, ph }} />
       <EdgeMarks side="top" clamped={e.top > 0} {...{ ox, oy, pw, ph }} />
       <EdgeMarks side="bottom" clamped={e.bottom > 0} {...{ ox, oy, pw, ph }} />
+
+      {ghostNodes.map(({ key, cx, cy, label, neg }) => (
+        <g key={key}>
+          <circle className={neg ? 'ghost-node-neg' : 'ghost-node'} cx={cx} cy={cy} r={gr} />
+          <text className={neg ? 'ghost-text-neg' : 'ghost-text'}
+            x={cx} y={cy} textAnchor="middle" dominantBaseline="central"
+            fontSize={Math.min(11.5, gr * 1.1)}>{label}</text>
+        </g>
+      ))}
 
       {nodes.map(({ i, j, id, inQuarter }) => {
         const cx = x(i);
@@ -118,8 +187,10 @@ export default function PlateDiagram({ n, a, b, sx, sy, edges, symX = true, symY
         );
       })}
 
-      <text className="dim" x={ox + pw / 2} y={oy + ph + 34} textAnchor="middle">a = {clean(a)} m</text>
-      <text className="dim" transform={`translate(${ox - 28} ${oy + ph / 2}) rotate(-90)`} textAnchor="middle">
+      <text className="dim" x={ox + pw / 2} y={oy + ph + (labelled && !showValues ? ghostOff + 26 : 34)} textAnchor="middle">
+        a = {clean(a)} m
+      </text>
+      <text className="dim" transform={`translate(${ox - (labelled && !showValues ? ghostOff + 26 : 28)} ${oy + ph / 2}) rotate(-90)`} textAnchor="middle">
         b = {clean(b)} m
       </text>
     </svg>
